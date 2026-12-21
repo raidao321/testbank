@@ -265,8 +265,15 @@ export function testsPage({qs,done,live,ui,model,exam,saved,warning=''}){
   <div class="hero-main">
    <div class="eyebrow">SSC Flix · Home</div>
    <h1>${esc(exam||'All exams')}</h1>
-   <div class="meta tabular">${subjectCount} subjects<span aria-hidden="true">·</span>${quantity(qs.length)}<span aria-hidden="true">·</span>${done.length} completed</div>
-   <div class="coverage"><div class="track" role="progressbar" aria-label="Question coverage" aria-valuenow="${percent}" aria-valuemin="0" aria-valuemax="100"><div style="width:${percent}%"></div></div><small class="tabular">${attemptedCount} of ${qs.length} attempted${attemptedCount?' · '+percent+'%':''}</small></div>
+   <div class="hero-stats" aria-label="Overview counts">
+    <div class="hero-stat"><strong class="tabular">${subjectCount.toLocaleString('en-IN')}</strong><span>${subjectCount===1?'Subject':'Subjects'}</span></div>
+    <div class="hero-stat"><strong class="tabular">${qs.length.toLocaleString('en-IN')}</strong><span>${qs.length===1?'Question':'Questions'}</span></div>
+    <div class="hero-stat"><strong class="tabular">${done.length.toLocaleString('en-IN')}</strong><span>Completed</span></div>
+   </div>
+   <div class="coverage">
+    <div class="coverage-head"><small class="tabular">${attemptedCount.toLocaleString('en-IN')} of ${qs.length.toLocaleString('en-IN')} attempted</small><strong class="coverage-pct tabular">${percent}%</strong></div>
+    <div class="track" role="progressbar" aria-label="Question coverage" aria-valuenow="${percent}" aria-valuemin="0" aria-valuemax="100"><div style="width:${percent}%"></div></div>
+   </div>
   </div>
  </section>
  ${live?`<div class="between resume-banner"><div><strong>${esc(live.title)}</strong><small class="tabular">${live.answers.filter(x=>x!=null).length} of ${live.questions.length} answered · ${live.deadline?'Timer running':live.paused?'Paused':'In progress'}</small></div>${button('Resume test '+ic('arrow',16),'resume:'+live.id,'primary')}</div>`:''}

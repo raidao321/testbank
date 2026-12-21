@@ -4,7 +4,7 @@ import {buildFullTest} from './catalog.js';
 import * as cloud from './cloud.js?v=22';
 import {nextSection,advanceClock,notebook,progress} from './insights.js';
 import {progressPanel,resultPanel,notebookPanel} from './study-ui.js?v=26';
-import * as portal from './portal.js?v=32';
+import * as portal from './portal.js?v=33';
 import * as wsUI from './workspace-ui.js?v=33';
 import {attemptCheckpoint,recoverAttempts,touchAttempt} from './history.js';
 const root=document.querySelector('#app');
