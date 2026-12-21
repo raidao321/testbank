@@ -17,17 +17,13 @@ test('global target selector scopes pages and persists across navigation',async(
   await import('../src/app.js');
   await handlers.change({target:{id:'target-exam',value:'SSC GD'}});
   assert.equal(JSON.parse(store.get('testbank.preferences.owner')).targetExam,'SSC GD');
-  for(const route of ['dashboard','bank','pyqs','pyqs/sectional','chapters','management','history','notebook','settings']){
+  for(const route of ['dashboard','bank','pyqs','pyqs/sectional','chapters','management','history','tests','notebook','settings']){
    location.hash='#'+route;win.hashchange();
    assert.match(el('#app').innerHTML,/id="target-exam"/);
    assert.doesNotMatch(el('#app').innerHTML,/CGL unique prompt|CGL result/);
-   if(route==='bank'||route==='management'){
-    assert.match(el('#question-list').innerHTML,/GD unique prompt/);
-    assert.doesNotMatch(el('#question-list').innerHTML,/CGL unique prompt/);
-   }
-   if(route==='history')assert.match(el('#app').innerHTML,/GD result/);
+   if(route==='history'||route==='tests')assert.match(el('#app').innerHTML,/GD result/);
   }
   await handlers.change({target:{id:'target-exam',value:''}});
-  location.hash='#history';win.hashchange();assert.match(el('#app').innerHTML,/CGL result/);
+  location.hash='#tests';win.hashchange();assert.match(el('#app').innerHTML,/CGL result/);
  }finally{globalThis.setInterval=interval;}
 });

@@ -1,7 +1,7 @@
 const paths={tests:'M5 3h14v18H5z M9 8h6M9 12h6M9 16h4',history:'M3 11a9 9 0 1 1 2 7 M3 5v6h6M12 7v6l4 2',clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',check:'M4 12l5 5L20 6',arrow:'M4 12h16m-6-6 6 6-6 6',back:'M20 12H4m6-6-6 6 6 6',grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',book:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',mix:'M3 6h3c5 0 6 12 12 12h3m-3-3 3 3-3 3M3 18h3q2 0 4-3m4-6q2-3 4-3h3m-3-3 3 3-3 3',date:'M4 5h16v16H4zM8 3v4m8-4v4M4 10h16',settings:'M3 7h4m5 0h9M3 17h9m5 0h4M7 5h5v4H7zM12 15h5v4h-5z',flag:'M5 21V4q3-3 8 0t7 0v10q-3 3-7 0t-8 0',pause:'M8 5v14m8-14v14',close:'M6 6l12 12M6 18 18 6',save:'M4 4h13l3 3v13H4zM8 4v6h8V4M8 20v-6h8v6',target:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0',pen:'M4 16 16 4l4 4L8 20H4zM13 7l4 4'};
 function ic(k,n=18){return `<svg aria-hidden="true" width="${n}" height="${n}" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[k]}"/></svg>`}
-const logo=`<div class="brand"><svg width="35" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect x="1" y="1" width="34" height="34" fill="#007968" rx="10"/><path fill="white" d="M7 10q6-1 10 2v15q-4-3-10-2zM29 10q-6-1-10 2v15q4-3 10-2z"/><path stroke="#007968" stroke-width="2.5" d="m11 16 5 5L27 9" fill="none"/><path stroke="#ffce5e" stroke-width="3" d="m20 17 8-9" fill="none"/></svg>Testbank</div>`
-const art=`<svg aria-hidden="true" viewBox="0 0 450 185">
+const logo=`<div class="brand"><svg width="35" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect x="1" y="1" width="34" height="34" fill="#007968" rx="10"/><path fill="white" d="M7 10q6-1 10 2v15q-4-3-10-2zM29 10q-6-1-10 2v15q4-3 10-2z"/><path stroke="#007968" stroke-width="2.5" d="m11 16 5 5L27 9" fill="none"/><path stroke="#ffce5e" stroke-width="3" d="m20 17 8-9" fill="none"/></svg><span>SSC Flix</span></div>`
+const art=`<svg class="hero-art" aria-hidden="true" viewBox="0 0 450 185">
 <g stroke="#288c78" fill="none" stroke-width="1.6"><path stroke-dasharray="5 6" d="M13 110q28-57 64-46t2-14Q60 71 150 72M322 135q59 2 86-41t-16-29q-16 14 30 22"/><circle cx="350" cy="37" r="5"/><path d="m102 128 6 6m-6 0 6-6M384 114l8 8m-8 0 8-8M123 21v18m-9-9h18"/></g>
 <g transform="translate(124 60) rotate(-15)" stroke="#173f40" stroke-width="2.4" stroke-linejoin="round">
 <path d="M0 6h132v101H0z" fill="#75baa5"/><path d="M0 0h132v99H0z" fill="#fffdf4"/><path d="M21 0v99" stroke="#ef956d" stroke-width="1.4"/>
@@ -20,6 +20,18 @@ Object.assign(paths,{
  trash:'M3 6h18 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7m4-7v7',
  search:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6',
  expand:'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5',
- shrink:'M9 4v5H4m11-5v5h5m0 6h-5v5m-6 0v-5H4'
+ shrink:'M9 4v5H4m11-5v5h5m0 6h-5v5m-6 0v-5H4',
+ chevronDown:'M6 9l6 6 6-6',
+ chevronUp:'M18 15l-6-6-6 6',
+ home:'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1z',
+ trophy:'M6 4h12v5a6 6 0 0 1-12 0zM6 6H3v2a3 3 0 0 0 3 3M18 6h3v2a3 3 0 0 1-3 3M12 15v4M8 21h8M10 19h4',
+ user:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21a8 8 0 0 1 16 0',
+ more:'M5 12h.01M12 12h.01M19 12h.01',
+ help:'M9.2 9a3 3 0 0 1 5.6 1.5c0 2-3 2.5-3 4.5M12 18h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',
+ logout:'M10 17l5-5-5-5M15 12H3M15 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4',
+ notebook:'M6 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1M9 8h6M9 12h6M9 16h4',
+ chart:'M4 20V10M10 20V4M16 20v-7M22 20H2',
+ database:'M12 5c4.4 0 8-1.3 8-3s-3.6-3-8-3-8 1.3-8 3 3.6 3 8 3M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',
+ layers:'m12 3 9 5-9 5-9-5 9-5zM3 12l9 5 9-5M3 16l9 5 9-5'
 });
 export {ic,logo,art};

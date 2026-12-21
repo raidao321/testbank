@@ -2,7 +2,7 @@ import {renderMathText} from './math.js?v=26';
 import {escapeHTML as esc,scoreAttempt} from './core.js';
 import {summary,breakdown,localized,shuffle} from './insights.js';
 import {paperMeta,shiftLabel} from './pyq.js';
-import {ic,logo,art} from './visuals.js?v=14';
+import {ic,logo,art} from './visuals.js?v=17';
 import {historyView} from './history.js';
 
 export const subjects=['Maths','Reasoning','English','General Awareness'];
@@ -51,29 +51,54 @@ export function catalogue(qs,ui,exam){
  for(const q of qs){const s=subjectOf(q);counts.set(s,(counts.get(s)||0)+1);}
  if(!subjects.includes(ui.subject)&&!counts.has(ui.subject))ui.subject='';
  const pool=qs.filter(q=>(!ui.subject||subjectOf(q)===ui.subject)&&(!ui.year||paperMeta(q).year===ui.year));
- const groups=new Map();
- const chapter=ui.tab==='chapters';
- for(const q of pool){
-  const {year,tier,date,shift}=paperMeta(q),kind=kinds(q),sub=subjectOf(q);
-  const key=JSON.stringify(chapter?[q.exam,sub,q.chapter]:[q.exam,year,date,shift,tier,kind]);
-  if(!groups.has(key)){
-   const shiftName=shiftLabel(shift);
-   const name=chapter?q.chapter||'Unclassified':kind==='Practice'?'Practice set':parts(date?dateText(date):year,shiftName)||'Imported questions';
-   const title=parts(!exam&&q.exam,name);
-   const subtitle=chapter?sub:kind==='Practice'?parts('Original questions',ui.subject||'All subjects'):parts(shiftName,kind,tier);
-   groups.set(key,{key,title,subtitle,date:chapter?'':date,sort:chapter?name:parts(date||'z'+year,shift,tier),questions:[]});
+ const buildPapers=items=>{
+  const paperMap=new Map();
+  for(const q of items){
+   const {year,tier,date,shift}=paperMeta(q),kind=kinds(q);
+   const pKey=JSON.stringify([q.exam,year,date,shift,tier,kind]);
+   if(!paperMap.has(pKey)){
+    const shiftName=shiftLabel(shift);
+    const isDate=/^\d{4}-\d{2}-\d{2}$/.test(date)&&!Number.isNaN(Date.parse(date));
+    const baseTitle=kind==='Practice'?'Practice set':parts(isDate?dateText(date,true):year,shiftName)||'Imported questions';
+    const title=parts(!exam&&q.exam,baseTitle);
+    const kicker=parts(kind,isDate?dateText(date):year,shiftName,tier);
+    const sort=parts(date||'0000',shift,tier,q.exam||'');
+    paperMap.set(pKey,{key:pKey,title,kicker,date:isDate?date:'',year,tier,shift:shiftName,kind,sort,questions:[]});
+   }
+   paperMap.get(pKey).questions.push(q);
   }
-  groups.get(key).questions.push(q);
+  return [...paperMap.values()].sort((a,b)=>b.sort.localeCompare(a.sort,'en',{numeric:true}));
+ };
+ const yearPool=qs.filter(q=>!ui.year||paperMeta(q).year===ui.year);
+ const fullPapers=buildPapers(yearPool);
+ const papers=buildPapers(pool);
+ const chapterMap=new Map();
+ for(const q of pool){
+  const sub=subjectOf(q);
+  const cName=q.chapter||'Unclassified';
+  const cKey=JSON.stringify([sub,cName]);
+  if(!chapterMap.has(cKey)){
+   chapterMap.set(cKey,{key:cKey,chapter:cName,title:cName,subject:sub,questions:[]});
+  }
+  chapterMap.get(cKey).questions.push(q);
  }
- const list=[...groups.values()].sort((a,b)=>a.sort.localeCompare(b.sort,'en',{numeric:true}));
- const mixed=ui.tab==='mixed';
- const selected=mixed?{title:(ui.subject||'All subjects')+' · Mixed',questions:pool}:list.find(row=>row.key===ui.pick)||list[0];
+ const allChapters=[...chapterMap.values()].sort((a,b)=>a.chapter.localeCompare(b.chapter,'en',{numeric:true}));
+ const subjectOrder=[...subjects,...[...counts.keys()].filter(s=>!subjects.includes(s))];
+ const chapterGroups=[];
+ for(const sub of subjectOrder){
+  const items=allChapters.filter(c=>c.subject===sub);
+  if(!items.length)continue;
+  const subQuestions=items.flatMap(c=>c.questions);
+  chapterGroups.push({subject:sub,questions:subQuestions,chapters:items});
+ }
+ const list=ui.tab==='chapters'?allChapters:ui.tab==='papers'?papers:fullPapers;
+ const selected=ui.tab==='mixed'?{title:(ui.subject||'All subjects')+' · Mixed',questions:pool}:list.find(row=>row.key===ui.pick)||list[0];
  ui.pick=selected?.key||'';
- const sizes=[5,10,15,20,25,50,100].filter(n=>n<pool.length).concat(pool.length);
- if(!sizes.includes(ui.count))ui.count=Math.min(25,pool.length);
- const size=mixed?ui.count:selected?.questions.length||0;
+ const sizes=[5,10,15,20,25,50,100].filter(n=>n<pool.length).concat(pool.length?pool.length:[]);
+ if(!sizes.includes(ui.count))ui.count=pool.length?Math.min(25,pool.length):0;
+ const size=ui.tab==='mixed'?ui.count:selected?.questions.length||0;
  if(!ui.minutes)ui.minutes=Math.min(360,Math.max(1,size));
- return {years,counts,pool,list,selected,size,sizes};
+ return {years,counts,pool,fullPapers,papers,chapterGroups,allChapters,list,selected,size,sizes};
 }
 export function mix(pool,count){
  const bySubject=new Map();
@@ -106,41 +131,166 @@ export function dock(ui,model){
  return `<div><b>${esc(model.selected.title)}</b><small>${quantity(model.size)} · ${mode(ui)}</small></div>${button('Set up '+ic('arrow'),'show-sheet','primary')}`;
 }
 const idKey=qs=>qs.map(q=>q.id).sort().join(',');
-export function testsPage({qs,done,live,ui,model,exam,saved,warning=''}){
- const {list,years,pool,counts,sizes,size}=model;
+const matchesWords=(words,...fields)=>{
+ if(!words.length)return true;
+ const hay=fields.filter(Boolean).join(' ').toLowerCase();
+ return words.every(w=>hay.includes(w));
+};
+export function renderCatalogBody({done,ui,model}){
+ const {papers,chapterGroups,pool,sizes}=model;
+ const view=ui.tab||'all';
+ const words=(ui.search||'').trim().toLowerCase().split(/\s+/).filter(Boolean);
  const seen=new Set();
- for(const a of done)a.questions.forEach((q,i)=>{if(a.answers[i]!=null)seen.add(q.id);});
- const n=qs.filter(q=>seen.has(q.id)).length;
- const percent=qs.length?Math.round(100*n/qs.length):0;
  const scores=new Map();
- for(const a of done){const key=idKey(a.questions);if(!scores.has(key))scores.set(key,a);}
+ for(const a of done){
+  a.questions.forEach((q,i)=>{if(a.answers[i]!=null)seen.add(q.id);});
+  const key=idKey(a.questions);
+  if(!scores.has(key))scores.set(key,a);
+ }
+ const showFull=view==='all';
+ const showSectional=view==='papers';
+ const showPapers=showFull||showSectional;
+ const showChapters=view==='chapters';
+ const showMixed=view==='mixed';
+ const sourcePapers=showFull?(model.fullPapers||papers):papers;
+ const filteredPapers=sourcePapers.map((p,idx)=>({...p,idx})).filter(p=>matchesWords(words,p.title,p.kicker,p.date,p.shift,p.tier,p.kind));
+ const filteredGroups=chapterGroups.map((g,sIdx)=>{
+  const matchedChapters=g.chapters.map((c,cIdx)=>({...c,cIdx})).filter(c=>matchesWords(words,c.chapter,g.subject));
+  return {...g,sIdx,matchedChapters};
+ }).filter(g=>g.matchedChapters.length>0);
+ const paperLimit=12;
+ const visiblePapers=ui.showAllPapers||words.length||showSectional?filteredPapers:filteredPapers.slice(0,paperLimit);
+
+ let out='';
+ if(showPapers){
+  const heading=showFull?'Full-length':'Sectional';
+  const sub=filteredPapers.length+' '+(filteredPapers.length===1?'paper':'papers')+(ui.year?' in '+esc(ui.year):'')+(showSectional&&ui.subject?' · '+esc(ui.subject):'');
+  const paperCards=visiblePapers.map(p=>{
+   const last=scores.get(idKey(p.questions));
+   const partial=p.kind==='PYQ'&&p.questions.length<25;
+   const estMin=Math.min(360,Math.max(1,p.questions.length));
+   const meta=parts(p.questions.length+' Qs',estMin+' min',partial&&'Partial',last?scoreAttempt(last).score+'/'+marks(last.questions.length,last.positive)+' last':'Not started');
+   return `<button type="button" class="paper-card" data-action="open-paper:${p.idx}">
+    <div class="card-kicker">${esc(p.kicker)}</div>
+    <h3>${esc(p.title)}</h3>
+    <div class="card-foot"><span class="card-meta tabular">${esc(meta)}</span><span class="card-cta">Start ${ic('arrow',15)}</span></div>
+   </button>`;
+  }).join('');
+  out+=`<section class="catalog-section" aria-label="${showFull?'Full-length papers':'Sectional papers'}">
+   <div class="section-bar"><div><h2>${heading}</h2><p class="section-sub">${sub}</p></div></div>
+   ${filteredPapers.length?`<div id="list" class="paper-grid">${paperCards}</div>
+   ${!ui.showAllPapers&&!words.length&&showFull&&filteredPapers.length>paperLimit?`<div class="show-more-row">${button('Show all '+filteredPapers.length+' papers','toggle-all-papers','plain')}</div>`:''}
+   ${ui.showAllPapers&&!words.length&&showFull&&filteredPapers.length>paperLimit?`<div class="show-more-row">${button('Show fewer papers','toggle-all-papers','plain')}</div>`:''}`:
+   `<div class="empty-inline"><h3>No matching papers</h3><p>${words.length?'Try a different search term or clear your filters.':ui.year?'Try another year or clear the year filter.':showSectional&&ui.subject?'Try another subject or add questions in Workspace.':'No papers are available for this exam yet.'}</p><div class="line">${words.length?button('Clear search','clear-search','plain'):''}${ui.year?button('Clear year','clear-year','plain'):showSectional&&ui.subject?button('All subjects','subject:0','plain'):''}</div></div>`}
+  </section>`;
+ }
+
+ if(showChapters){
+  const totalChaps=filteredGroups.reduce((n,g)=>n+g.matchedChapters.length,0);
+  const expandedSet=ui.expandedSubjects instanceof Set?ui.expandedSubjects:new Set();
+  const accordions=filteredGroups.map((g,pos)=>{
+   const open=words.length>0||expandedSet.has(g.subject)||(!ui.accordionTouched&&pos===0);
+   const attemptedInSub=g.questions.filter(q=>seen.has(q.id)).length;
+   const pct=g.questions.length?Math.round(100*attemptedInSub/g.questions.length):0;
+   const panelId='acc-'+g.sIdx;
+   const chapCards=g.matchedChapters.map(c=>{
+    const last=scores.get(idKey(c.questions));
+    const cDone=c.questions.filter(q=>seen.has(q.id)).length;
+    const cMeta=parts(c.questions.length+' Qs',last?scoreAttempt(last).score+'/'+marks(last.questions.length,last.positive)+' last':cDone?cDone+' attempted':'Not started');
+    return `<button type="button" class="chapter-card" data-action="open-chapter:${g.sIdx}:${c.cIdx}">
+     <div class="chapter-copy"><h4>${esc(c.chapter)}</h4><span class="card-meta tabular">${esc(cMeta)}</span></div>
+     <span class="card-cta">Drill ${ic('arrow',14)}</span>
+    </button>`;
+   }).join('');
+   return `<div class="accordion-item ${open?'is-open':''}">
+    <button type="button" class="accordion-trigger" data-action="toggle-subject:${esc(encodeURIComponent(g.subject))}" aria-expanded="${open}" aria-controls="${panelId}">
+     <span class="acc-title"><strong>${esc(g.subject)}</strong><small class="tabular">${g.matchedChapters.length} ${g.matchedChapters.length===1?'chapter':'chapters'} · ${g.questions.length} Qs${attemptedInSub?' · '+pct+'% attempted':''}</small></span>
+     <span class="acc-icon" aria-hidden="true">${ic(open?'chevronUp':'chevronDown',18)}</span>
+    </button>
+    <div id="${panelId}" class="accordion-body" ${open?'':'hidden'}><div class="chapter-grid">${chapCards}</div></div>
+   </div>`;
+  }).join('');
+  out+=`<section class="catalog-section" aria-label="Sectional and chapter drills">
+   <div class="section-bar"><div><h2>Sectional &amp; Chapter Drills</h2><p class="section-sub tabular">${filteredGroups.length} ${filteredGroups.length===1?'subject':'subjects'} · ${totalChaps} ${totalChaps===1?'chapter':'chapters'}</p></div></div>
+   ${filteredGroups.length?`<div class="accordion-list">${accordions}</div>`:
+   `<div class="empty-inline"><h3>No matching chapters</h3><p>Try clearing your search or choosing another subject.</p><div class="line">${words.length?button('Clear search','clear-search','plain'):''}${ui.subject?button('All subjects','subject:0','plain'):''}</div></div>`}
+  </section>`;
+ }
+
+ if(showMixed){
+  const maxPool=pool.length;
+  out+=`<section class="catalog-section" aria-label="Mixed practice builder">
+   <div class="mixed-band">
+    <div class="mixed-copy">
+     <div class="kicker-line">Flexible Drill</div>
+     <h2>Mixed Practice</h2>
+     <p>Sample unique questions without replacement from ${quantity(maxPool)}${ui.subject?' in '+esc(ui.subject):' across available subjects'}${ui.year?' ('+esc(ui.year)+')':''}.</p>
+    </div>
+    <div class="mixed-controls">
+     ${maxPool?`<label class="mixed-field"><span>Questions</span><select id="mixed-count" aria-label="Question count">${sizes.map(v=>option(v,v+' Qs',ui.count)).join('')}</select></label>
+     ${button('Configure mixed '+ic('arrow',16),'configure-mixed','primary')}`:
+     `<span class="muted">No questions in this selection</span>`}
+    </div>
+   </div>
+  </section>`;
+ }
+
+ if(!words.length&&(showPapers||showChapters))return out;
+ if(!filteredPapers.length&&!filteredGroups.length&&!showMixed){
+  return out+`<div id="no-test" class="empty-inline"><h3>No matches</h3><div>${button('Clear search','clear-search','plain')}</div></div>`;
+ }
+ return out;
+}
+export function testsPage({qs,done,live,ui,model,exam,saved,warning=''}){
+ const {years,counts}=model;
+ const seen=new Set();
+ let totalAns=0,totalRight=0;
+ for(const a of done){
+  a.questions.forEach((q,i)=>{
+   const ans=a.answers[i];
+   if(ans!=null){seen.add(q.id);totalAns++;if(ans===q.correct)totalRight++;}
+  });
+ }
+ const attemptedCount=qs.filter(q=>seen.has(q.id)).length;
+ const percent=qs.length?Math.round(100*attemptedCount/qs.length):0;
+ const accuracy=totalAns?Math.round(100*totalRight/totalAns):null;
  const extra=[...counts.keys()].filter(s=>!subjects.includes(s));
- const tabs=['Papers','Chapters','Mixed'];
- const content=ui.tab==='mixed'?`<div class="pad gap"><h2>Mixed test</h2><p>Randomly select from ${quantity(pool.length)}${ui.subject?'':' across the available subjects'}. Each question appears once at most.</p>
- <label class="between">Questions <select id="mixed-count" aria-label="Question count">${sizes.map(v=>option(v,v,ui.count)).join('')}</select></label></div>`:
- list.map((t,i)=>{
-  const last=scores.get(idKey(t.questions)),chosen=ui.pick===t.key;
-  const isDate=/^\d{4}-\d{2}-\d{2}$/.test(t.date)&&!Number.isNaN(Date.parse(t.date));
-  const badge=isDate?`<span>${esc(dateText(t.date).split(' ')[1])}</span>${Number(t.date.slice(-2))}`:ic(ui.tab==='chapters'?'book':'pen',21);
-  const title=isDate?parts(!exam&&t.questions[0].exam,dateText(t.date,true)):t.title;
-  const partial=t.questions[0].kind==='PYQ'&&ui.tab==='papers'&&t.questions.length<25;
-  return button(`<span class="date">${badge}</span><span>${esc(title)}<small>${esc(parts(t.subtitle,partial&&'Partial',last&&scoreAttempt(last).score+'/'+marks(last.questions.length,last.positive)+' marks'))}</small></span><span class="qty">${t.questions.length} Qs</span><span class="radio"></span>`,'choose:'+i,'item '+(chosen?'on':''),`aria-pressed="${chosen}"`);
- }).join('');
+ const subjectCount=subjects.length+extra.length;
  const options=['',...subjects,...extra];
- return `<main class="wrap tests" aria-label="Tests overview">${warning}<section class="hero" aria-label="Overview">${art}
- <div class="eyebrow">PERSONAL TEST BANK</div><h1>${esc(exam||'All exams')}</h1>
- <div class="meta">${[['book',4+extra.length+' subjects'],['tests',quantity(qs.length)],['history',done.length+' completed']].map(([k,v])=>`<span>${ic(k,17)}${v}</span>`).join('')}</div>
- <div class="coverage"><div class="track"><div style="width:${percent}%"></div></div><small>${n} of ${qs.length} attempted${n?` · <strong>${percent}%</strong>`:''}</small></div></section>
- ${live?`<div class="between notice"><div><b>${esc(live.title)}</b><small>${live.answers.filter(x=>x!=null).length} of ${live.questions.length} answered · ${live.deadline?'Timer running':live.paused?'Paused':'In progress'}</small></div>${button('Resume '+ic('arrow'),'resume:'+live.id,'primary')}</div>`:''}
- <div class="subjects" id="pyq-subject" role="group" aria-label="Sectional PYQs">${options.map((s,k)=>button(`<span class="symbol">${ic(['grid','math','reason','book','globe'][k]||'book',21)}</span><span>${esc(s||'All subjects')}<small>${quantity(k?counts.get(s)||0:qs.length)}</small></span>`,'subject:'+k,'subject '+(ui.subject===s?'on':''),`aria-pressed="${ui.subject===s}"`)).join('')}</div>
- <div class="layout"><section aria-label="PYQ tests"><div class="catalog-tools"><div class="between catalog"><div class="tabs">${tabs.map((t,i)=>button(ic(['date','book','mix'][i])+t,'tab:'+t.toLowerCase(),ui.tab===t.toLowerCase()?'on':'',`aria-pressed="${ui.tab===t.toLowerCase()}"`)).join('')}</div>
- <select id="pyq-year" aria-label="Paper year" ${years.length?'':'hidden'}>${option('','All years',ui.year)}${years.map(y=>option(y,y,ui.year)).join('')}</select></div>
- ${ui.tab!=='mixed'&&list.length>=12?`<label class="catalog-search">${ic('search',17)}<input type="search" id="find-test" aria-label="Search ${ui.tab}" placeholder="${ui.tab==='papers'?'Find a date or shift':'Find a chapter'}" autocomplete="off"><span id="match-count" aria-live="polite">${list.length} ${ui.tab}</span></label>`:''}</div>
- <div id="list" class="card list">${size?content:`<div class="pad gap"><h3>No matching questions</h3><p>${ui.year?'Choose another year or subject.':'Choose another subject or add questions for this exam.'}</p><div class="line">${ui.year?button('Clear year','clear-year'):ui.subject?button('All subjects','subject:0'):''}</div></div>`}</div>
- <div id="no-test" hidden class="card pad gap"><h3>No matches</h3><div>${button('Clear search','clear-search','plain')}</div></div>
+ const view=ui.tab||'all';
+ const tabList=[['all','Full-length'],['papers','Sectional'],['chapters','Chapters'],['mixed','Mixed']];
+
+ return `<main class="wrap tests" aria-label="Tests overview">${warning}
+ <section class="hero" aria-label="Overview">${art}
+  <div class="hero-main">
+   <div class="eyebrow">SSC Flix · Home</div>
+   <h1>${esc(exam||'All exams')}</h1>
+   <div class="meta tabular">${subjectCount} subjects<span aria-hidden="true">·</span>${quantity(qs.length)}<span aria-hidden="true">·</span>${done.length} completed</div>
+   <div class="coverage"><div class="track" role="progressbar" aria-label="Question coverage" aria-valuenow="${percent}" aria-valuemin="0" aria-valuemax="100"><div style="width:${percent}%"></div></div><small class="tabular">${attemptedCount} of ${qs.length} attempted${attemptedCount?' · '+percent+'%':''}</small></div>
+  </div>
  </section>
- ${size?`<aside class="panel card pad setup" aria-label="Test settings">${setup(ui,model)}</aside>`:''}</div>
- ${size?`<div class="dock between mob" id="mobile">${dock(ui,model)}</div>`:''}</main>`;
+ ${live?`<div class="between resume-banner"><div><strong>${esc(live.title)}</strong><small class="tabular">${live.answers.filter(x=>x!=null).length} of ${live.questions.length} answered · ${live.deadline?'Timer running':live.paused?'Paused':'In progress'}</small></div>${button('Resume test '+ic('arrow',16),'resume:'+live.id,'primary')}</div>`:''}
+ <div class="catalog-tools">
+  <div class="toolbar-row">
+   <div class="tabs" role="tablist" aria-label="Catalog sections">${tabList.map(([key,label])=>button(label,'tab:'+key,view===key?'on':'',`role="tab" aria-selected="${view===key}"`)).join('')}</div>
+   <div class="toolbar-filters">
+    <select id="pyq-year" aria-label="Paper year" ${years.length?'':'hidden'}>${option('','All years',ui.year)}${years.map(y=>option(y,y,ui.year)).join('')}</select>
+    <label class="catalog-search">${ic('search',16)}<input type="search" id="find-test" aria-label="Search papers and chapters" placeholder="Search papers or chapters" value="${esc(ui.search||'')}" autocomplete="off"></label>
+   </div>
+  </div>
+  ${view==='all'?'':`<div class="subjects" id="pyq-subject" role="group" aria-label="Sectional PYQs">${options.map((s,k)=>button(`<span class="subj-label">${esc(s||'All subjects')}</span><span class="subj-count tabular">${k?counts.get(s)||0:qs.length}</span>`,'subject:'+k,'subject '+(ui.subject===s?'on':''),`aria-pressed="${ui.subject===s}"`)).join('')}</div>`}
+ </div>
+ <div id="catalog-content" class="catalog-stack">${renderCatalogBody({done,ui,model})}</div>
+ <div id="no-test" hidden class="empty-inline"><h3>No matches</h3><div>${button('Clear search','clear-search','plain')}</div></div>
+ <section class="snapshot-strip" aria-label="Your study snapshot">
+  <div class="snapshot-metrics">
+   <div class="snap-cell"><strong class="tabular">${qs.length.toLocaleString('en-IN')}</strong><span>questions in bank</span></div>
+   <div class="snap-cell"><strong class="tabular">${attemptedCount.toLocaleString('en-IN')}</strong><span>questions attempted</span></div>
+   <div class="snap-cell"><strong class="tabular">${accuracy==null?'—':accuracy+'%'}</strong><span>overall accuracy</span></div>
+  </div>
+  <div class="snapshot-links">${button('My Tests '+ic('arrow',14),'go:tests','flat')}${button('Open mistake notebook '+ic('arrow',14),'go:notebook','flat')}</div>
+ </section>
+ </main>`;
 }
 
 export const elapsed=a=>(a.times||[]).reduce((sum,t)=>sum+t,0);
@@ -234,7 +384,7 @@ export function results(a,details){
  const rows=breakdown(a,'chapter').map(r=>`<div class="topic-row"><div class="between"><span>${esc(single?r.label.split(' · ').at(-1):r.label)}</span><b>${r.correct} / ${r.total} correct</b></div>
  <div class="track"><div style="width:${100*r.correct/r.total}%"></div><i style="width:${100*r.wrong/r.total}%"></i></div></div>`).join('');
  return `<main class="wrap gap results">
- <div class="between">${button(ic('back')+' History','go:history','flat')+button('All tests','go:tests','plain')}</div>
+ <div class="between">${button(ic('back')+' My Tests','go:tests','flat')+button('Browse Home','go:home','plain')}</div>
  <div class="hero"><div class="eyebrow">${timedOut?'TIME UP':'TEST COMPLETE'} · ${mode(a).toUpperCase()}</div><h1>${totalMarks(a)}</h1>${esc(a.title)} · ${fmt(s.elapsed)} taken</div>
  <div class="card pad gap"><div class="stats"><div><small>Correct</small><b class="good">${s.correct}</b></div><div><small>Wrong</small><b class="bad">${s.wrong}</b></div><div><small>Skipped</small><b>${s.blank}</b></div><div><small>Accuracy</small><b>${s.accuracy==null?'—':s.accuracy+'%'}</b></div></div><hr>
  <div class="line">${button('Review answers '+ic('arrow'),'solutions:'+a.id,'primary')}${s.correct<a.questions.length?button('Retry wrong &amp; skipped','retry:missed'):''}</div>
@@ -257,6 +407,6 @@ export function historyPage(exam,done,live,filter='all',page=0){
  const empty=filter==='pending'?['No pending tests','Unfinished and paused attempts will appear here.']:filter==='completed'?['No completed tests','Submit a test to see your results here.']:['No test history yet','Start a test to save your progress here.'];
  return `<main class="wrap history-page"><h1>Test history</h1><p class="sub">${esc(exam||'All exams')} · ${view.counts.all} saved attempts</p>
  <div class="history-filters tabs" role="group" aria-label="Filter test history">${tabs}</div>
- <div class="history-list">${view.rows.map(row).join('')||`<div class="history card pad gap"><h3>${empty[0]}</h3><p>${empty[1]}</p>${button('Browse tests','go:tests','primary')}</div>`}</div>
+ <div class="history-list">${view.rows.map(row).join('')||`<div class="history card pad gap"><h3>${empty[0]}</h3><p>${empty[1]}</p>${button('Browse tests','go:home','primary')}</div>`}</div>
  ${view.pages>1?`<div class="history-pagination between"><small>Page ${view.page+1} of ${view.pages} · ${view.total} attempts</small><div class="row">${button('Previous','history-page:'+(view.page-1),'plain',view.page===0?'disabled':'')}${button('Next','history-page:'+(view.page+1),'plain',view.page===view.pages-1?'disabled':'')}</div></div>`:''}</main>`;
 }

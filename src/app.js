@@ -4,7 +4,8 @@ import {buildFullTest} from './catalog.js';
 import * as cloud from './cloud.js?v=22';
 import {nextSection,advanceClock,notebook,progress} from './insights.js';
 import {progressPanel,resultPanel,notebookPanel} from './study-ui.js?v=26';
-import * as portal from './portal.js?v=26';
+import * as portal from './portal.js?v=32';
+import * as wsUI from './workspace-ui.js?v=33';
 import {attemptCheckpoint,recoverAttempts,touchAttempt} from './history.js';
 const root=document.querySelector('#app');
 try{localStorage.removeItem('testbank.session.v1');}catch{}
@@ -32,7 +33,7 @@ async function boot(){
 function login(error=''){
  root.innerHTML=`<main class="gate"><section class="card private-login">
  <img src="./assets/icon.svg" alt="" width="48" height="48">
- <div class="eyebrow">TESTBANK · PRIVATE</div><h1>Sign in to study</h1>
+ <div class="eyebrow">SSC Flix · Private</div><h1>Sign in to study</h1>
  <p>Access your SSC papers, saved tests and results.</p>
  <form class="stack" id="login">
  <label class="field"><span>Email</span><input name="email" type="email" required autocomplete="username" placeholder="Your email address"></label>
@@ -69,19 +70,20 @@ function mount(user,state){
 let managedSelection=new Set(), reviewOnly=false, bankExpanded=false;
 let listPage=0, notebookTab='wrong', timing=null, lastCheckpoint=0;
 let historyFilter='all',historyPage=0;
+let bmFilters={exam:'',subject:'',chapter:'',source:''},testsStatus='all',testsSource='all',previewBmId=null,lbRange='all',profileOpen=false;
 const prefs=()=>state.prefs||{lang:'en',goal:25};
 const setPref=(key,value)=>{state.prefs={...prefs(),[key]:value};persist();};
 let route='',modal=null,filters={search:'',exam:'',subject:'',chapter:'',year:''};
 let activeId=null,syncBusy=false,saved=true;
 let model,reviewIndex=0,reviewFilter='All',format=prefs().lang||'en',zoom=false;
-const ui={tab:'papers',pick:'',year:'',subject:prefs().subject??'Maths',mode:'exam',minutes:0,count:25};
+const ui={tab:'all',pick:'',year:'',subject:prefs().subject??'',mode:'exam',minutes:0,count:25,search:'',showAllPapers:false,expandedSubjects:new Set(),accordionTouched:false};
 const app=document.querySelector('#app'),overlay=document.querySelector('#overlay');
 const dark=()=>document.documentElement?.classList?.contains('dark')||false;
 function applyTheme(){
  const theme=prefs().theme||'system';
  const night=theme==='dark'||theme==='system'&&typeof matchMedia==='function'&&matchMedia('(prefers-color-scheme: dark)').matches;
  document.documentElement?.classList.toggle('dark',night);
- document.querySelector('meta[name=theme-color]')?.setAttribute?.('content',night?'#16232c':'#f5f8f8');
+ document.querySelector('meta[name=theme-color]')?.setAttribute?.('content',night?'#16232c':'#eef2f6');
 }
 function updateThemeButton(){
  const el=document.querySelector('button.theme');
@@ -186,7 +188,7 @@ async function refreshHistory(){
    local.set(row.id,row);known.attempts.set(row.id,row.updated_at);
   }
   state.attempts=[...local.values()];
-  if(!modal&&['history','tests','progress','notebook','settings'].includes(route))render();
+  if(!modal&&['history','tests','progress','notebook','settings','preferences','home','leaderboard','bookmarks'].includes(route))render();
  }finally{syncBusy=false;}
 }
 window.addEventListener('beforeunload',e=>{
@@ -208,56 +210,34 @@ function readRules(){
  const [gain,loss]=prefs().rules?.[targetExam()]||[2,.5];
  Object.assign(ui,{gain,loss});
 }
-function resetSelection(tab='papers'){
- Object.assign(ui,{tab,pick:'',minutes:0,count:25});
+function resetSelection(tab='all'){
+ Object.assign(ui,{tab,pick:'',minutes:0,count:25,search:'',showAllPapers:false});
 }
 function selectExam(value){
- resetBank();resetSelection();ui.year='';ui.subject='';historyPage=0;
+ resetBank();resetSelection('all');ui.year='';ui.subject='';ui.expandedSubjects=new Set();ui.accordionTouched=false;historyPage=0;bmFilters={exam:'',subject:'',chapter:'',source:''};
  state.prefs={...prefs(),targetExam:value,subject:''};
  readRules();persist();
-}
-function top(){
- return portal.header({page:route,exam:targetExam(),exams:examOptions(allQuestions(),targetExam()),dark:dark(),saved});
 }
 function home(){const warning='';
  const qs=questions();
  model=portal.catalogue(qs,ui,targetExam());
  return portal.testsPage({qs,done:done(),live:liveAttempts()[0],ui,model,exam:targetExam(),saved,warning});
 }
+function refreshCatalog(){
+ const el=document.querySelector('#catalog-content');
+ if(!el||!model)return;
+ el.innerHTML=portal.renderCatalogBody({done:done(),ui,model});
+}
 function selectTest(index){
  const row=model.list[index];if(!row)return;
- const list=document.querySelector('#list');
- const old=list.querySelector('.item.on'),next=list.children[index];
- if(!next||old===next)return;
- if(old){old.classList.remove('on');old.setAttribute('aria-pressed','false');}
- next.classList.add('on');next.setAttribute('aria-pressed','true');
- model.selected=row;model.size=row.questions.length;
- ui.pick=row.key;ui.minutes=Math.min(360,model.size);
- refreshSetup();
+ ui.pick=row.key;ui.minutes=Math.min(360,row.questions.length);
 }
 function filterTests(input){
- const words=input.value.trim().toLowerCase().split(/\s+/);
- const list=document.querySelector('#list');
- const items=list.children;
- let first=-1,n=0,selectedVisible=false;
- for(let i=0;i<items.length;i++){
-  const item=items[i],row=model.list[i];
-  const haystack=(item.textContent+' '+row.title+' '+row.subtitle+' '+row.date).toLowerCase();
-  item.hidden=!words.every(word=>haystack.includes(word));
-  if(item.hidden)continue;
-  if(row.key===ui.pick)selectedVisible=true;
-  if(first===-1)first=i;
-  n++;
- }
- document.querySelector('#match-count').textContent=n+' '+(n===1?ui.tab.slice(0,-1):ui.tab);
- for(const el of [list,document.querySelector('.setup'),document.querySelector('#mobile')])el.hidden=n===0;
- document.querySelector('#no-test').hidden=n>0;
- if(n&&!selectedVisible)selectTest(first);
+ ui.search=input.value||'';
+ refreshCatalog();
 }
 function changeCatalogue(tab){
- const top=document.querySelector('.catalog-tools')?.getBoundingClientRect?.().top;
  resetSelection(tab);render();
- if(top!=null&&top<=1)document.querySelector('.catalog-tools')?.scrollIntoView?.({block:'start'});
 }
 function refreshSetup(){
  const el=document.querySelector('.setup');
@@ -296,11 +276,9 @@ function hideSheet(){
 }
 function workspace(){
  openModal('Workspace',`<div class="gap workspace-links">
- ${btn('Question Management','go:management','plain','bank')}
- ${btn('Build full test','build-full','plain','layers')}
  ${btn('Mistake notebook','go:notebook','plain','star')}
  ${btn('Study progress','go:progress','plain','history')}
- ${btn('Settings &amp; cloud sync','go:settings','plain','sliders')}${btn('Sign out','signout','plain')}</div>`);
+ ${btn('Preferences','go:preferences','plain','sliders')}${btn('Sign out','signout','plain')}</div>`);
 }
 const quantity=(n,label='question')=>n+' '+label+(n===1?'':'s');
 function unique(key,qs=questions()){return [...new Set(qs.map(q=>key==='year'?questionYear(q):q[key]).filter(Boolean))].sort();}
@@ -414,37 +392,42 @@ function render(){
   const available=new Set(questions().map(q=>q.id));
   for(const id of managedSelection)if(!available.has(id))managedSelection.delete(id);
  }
- document.body.classList.remove('sheet-open');
+ document.body?.classList?.remove?.('sheet-open');
  const [path,id]=location.hash.slice(1).split('/');
  activeId=id||null;
- const aliases={bank:'management',dashboard:'tests',pyqs:'tests',chapters:'tests',full:'tests',sectional:'tests',shifts:'tests',custom:'tests'};
- route=Object.hasOwn(aliases,path)?aliases[path]:path||'tests';
+ const aliases={bank:'home',management:'home',history:'tests',dashboard:'home',pyqs:'home',chapters:'home',full:'home',sectional:'home',shifts:'home',custom:'home',settings:'preferences'};
+ route=Object.hasOwn(aliases,path)?aliases[path]:path||'home';
  const a=activeId?current():null;
  if(route==='assessment'&&a?.status==='completed')route='review';
  if(['review','solutions'].includes(route)&&a?.status==='active')route='assessment';
- const needed=route==='management'?questions():
-  route==='notebook'?revisionRows().slice(0,200).map(r=>r.q):
+ const needed=route==='notebook'?revisionRows().slice(0,200).map(r=>r.q):
   ['review','assessment','solutions'].includes(route)&&a?a.questions:[];
  if(missing(needed)){
   app.innerHTML='<main class="gate" role="status">Loading diagrams…</main>';
   hydrate(needed).then(()=>{if(version===renderVersion)render();}).catch(()=>{
-   if(version===renderVersion)app.innerHTML=empty('Unable to load diagrams','Check your connection.',btn('Retry','retry-images')+btn('Tests','go:tests'));
+   if(version===renderVersion)app.innerHTML=empty('Unable to load diagrams','Check your connection.',btn('Retry','retry-images')+btn('Home','go:home'));
   });
   return;
  }
  let content='',standalone=false;
+ const qs=questions(),d=done(),bm=qs.filter(q=>q.bookmarked);
  switch(route){
- case 'management':content=bank();break;
- case 'history':content=portal.historyPage(targetExam(),done(),liveAttempts(),historyFilter,historyPage);break;
- case 'notebook':content=notebookPanel(notebook(attempts(),questions()),notebookTab);break;
+ case 'home':content=home();break;
+ case 'tests':content=wsUI.myTestsView({exam:targetExam(),done:d,live:liveAttempts(),statusFilter:testsStatus,sourceFilter:testsSource});break;
+ case 'bookmarks':content=wsUI.bookmarksView({qs,exam:targetExam(),filters:bmFilters});break;
+ case 'leaderboard':content=wsUI.leaderboardView({exam:targetExam(),done:d,user,range:lbRange});break;
+ case 'preferences':content=wsUI.preferencesView({user,prefs:prefs(),exam:targetExam(),exams:examOptions(allQuestions(),targetExam())});break;
+ case 'profile':content=wsUI.profileView({user,prefs:prefs(),qs,done:d,bookmarks:bm});break;
+ case 'help':content=wsUI.helpView();break;
+ case 'more':content=wsUI.moreView({user});break;
+ case 'notebook':content=notebookPanel(notebook(attempts(),qs),notebookTab);break;
  case 'progress':{
   const p=progress(attempts()),goal=prefs().goal||25;
   content=`<div class="card pad gap"><h2>Daily goal</h2><div>${p.today} of ${goal} questions · ${p.streak} day streak</div><div class="track"><div style="width:${Math.min(100,100*p.today/goal)}%"></div></div></div>`+progressPanel(attempts(),p);
   break;
  }
- case 'settings':content=settings();break;
  case 'assessment':case 'solutions':case 'review':{
-  if(!a){content=empty('Test unavailable','This attempt could not be found.',btn('Go to history','go:history'));break;}
+  if(!a){content=empty('Test unavailable','This attempt could not be found.',btn('Go to My Tests','go:tests'));break;}
   if(route==='review'){
    content=portal.results(a,resultPanel(a,attempts()));break;
   }
@@ -456,19 +439,25 @@ function render(){
   if(review&&!portal.indices(a,reviewFilter).includes(reviewIndex)){reviewIndex=0;reviewFilter='All';}
   const i=review?reviewIndex:a.index;
   if(!review){a.seen??=a.answers.map(v=>v!=null);if(!a.seen[i]){a.seen[i]=true;touchAttempt(a);persist();}}
-  const q=a.questions[i],record=questions().find(x=>x.id===q.id);
+  const q=a.questions[i],record=qs.find(x=>x.id===q.id);
   content=portal.questionPage({a,i,review,filter:reviewFilter,dark:dark(),lang:format,zoom,bookmarked:record?!!record.bookmarked:null});
   standalone=true;
   break;
  }
- default:route='tests';content=home();
+ default:route='home';content=home();
  }
- app.innerHTML=standalone?content:top()+(content.startsWith('<main')?content:`<main class="wrap auxiliary">${content}</main>`);
+ if(standalone){
+  app.innerHTML=content;
+  centerActive();
+ }else{
+  const inner=content.startsWith('<main')?content:`<main class="wrap auxiliary">${content}</main>`;
+  app.innerHTML=wsUI.workspaceShell({route,content:inner,exam:targetExam(),exams:examOptions(allQuestions(),targetExam()),dark:dark(),saved,user,profileOpen});
+ }
  if(route==='management')renderList();
- if(standalone)centerActive();
  beginTiming();
 }
 function go(r){
+ profileOpen=false;
  closeModal();hideSheet();
  if(location.hash==='#'+r){render();window.scrollTo(0,0);}
  else location.hash=r;
@@ -479,7 +468,7 @@ function openModal(title,content,locked=false){
 }
 function closeModal(){
  const trigger=modal?.trigger;
- modal=null;app.inert=false;overlay.innerHTML='';document.body.classList.remove('modal-open');
+ modal=null;previewBmId=null;app.inert=false;overlay.innerHTML='';document.body.classList.remove('modal-open');
  if(trigger?.isConnected)trigger.focus({preventScroll:true});
 }
 function configure(qs,title,mode,defaults={}){
@@ -493,8 +482,8 @@ function configure(qs,title,mode,defaults={}){
  <div class="form-grid"><label class="field"><span>Total minutes</span><input name="minutes" type="number" min="1" max="1440" value="${defaults.minutes||30}" required></label>
  <label class="field"><span>Minutes per subject</span><input name="sectionMinutes" type="number" min="0" max="1440" value="0" required></label></div>
  <p class="muted">Set minutes per subject to 0 to use total time. Pause before leaving to stop the timer.</p></div>
- <div class="form-grid"><label class="field"><span>Marks per correct</span><input name="positive" type="number" min="0" max="100" step="0.01" value="2" required></label>
- <label class="field"><span>Penalty per wrong</span><input name="negative" type="number" min="0" max="100" step="0.01" value="0.5" required></label></div>
+ <div class="form-grid"><label class="field"><span>Marks per correct</span><input name="positive" type="number" min="0" max="100" step="0.01" value="${defaults.positive??ui.gain??2}" required></label>
+ <label class="field"><span>Penalty per wrong</span><input name="negative" type="number" min="0" max="100" step="0.01" value="${defaults.negative??ui.loss??0.5}" required></label></div>
  <details><summary>Test instructions</summary><p class="muted">Choose one option per question. Save &amp; next moves forward. Mark for review flags a question. Clear response removes your answer. Blank questions carry no penalty. Timed sections lock when their time expires. Check the current exam pattern before using a preset.</p></details>
  <label class="check-line"><input type="checkbox" name="shuffle"> Shuffle question order</label>
  <button class="btn primary" type="submit">${icon('play',17)} Start test</button></form>`);
@@ -614,13 +603,58 @@ function confirmFinish(){
 let installPrompt=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;});
 document.addEventListener('click',async e=>{
- const target=e.target.closest('[data-action]');
- if(e.target.classList?.contains('modal-backdrop')&&!modal?.locked){closeModal();return;}
- if(document.body.classList.contains?.('sheet-open')&&!e.target.closest('.sheet')){hideSheet();return;}
+ const target=e.target?.closest?.('[data-action]');
+ if(profileOpen&&!e.target?.closest?.('.avatar-wrap')){
+  profileOpen=false;
+  if(!target){render();return;}
+ }
+ if(e.target?.classList?.contains?.('modal-backdrop')&&!modal?.locked){closeModal();return;}
+ if(document.body?.classList?.contains?.('sheet-open')&&!e.target?.closest?.('.sheet')){hideSheet();return;}
  if(!target)return;
  const [action,...args]=target.dataset.action.split(':');
  try{
  switch(action){
+ case 'toggle-profile':profileOpen=!profileOpen;render();break;
+ case 'tests-status':if(['all','in-progress','completed'].includes(args[0])){testsStatus=args[0];render();}break;
+ case 'tests-source':if(['all','full','sectional','chapter'].includes(args[0])){testsSource=args[0];render();}break;
+ case 'tests-reset':testsStatus='all';testsSource='all';render();break;
+ case 'reattempt':{
+  const a=attempts().find(x=>x.id===args[0]);if(!a)break;
+  const estMin=Math.min(360,Math.max(1,a.questions.length));
+  configure(structuredClone(a.questions),a.title,a.mode||'exam',{minutes:estMin,positive:a.positive,negative:a.negative});
+  break;
+ }
+ case 'clear-bm-filters':bmFilters={exam:'',subject:'',chapter:'',source:''};render();break;
+ case 'preview-bookmark':{
+  const q=questions().find(x=>x.id===args[0]);if(!q)break;
+  previewBmId=q.id;
+  openModal('Question preview',wsUI.bookmarkPreviewContent({q}));
+  break;
+ }
+ case 'practice-bookmarks':{
+  const qs=wsUI.filterBookmarks(questions(),bmFilters);
+  const label=[bmFilters.exam,bmFilters.subject,bmFilters.chapter,bmFilters.source].filter(Boolean).join(' · ')||'All saved';
+  configure(qs,'Bookmarks · '+label,'practice');break;
+ }
+ case 'practice-single':{
+  const q=questions().find(x=>x.id===args[0]);
+  if(q)configure([q],q.subject+' · '+q.chapter,'practice');break;
+ }
+ case 'lb-range':if(['all','month','week'].includes(args[0])){lbRange=args[0];render();}break;
+ case 'signout-prompt':
+  profileOpen=false;
+  openModal('Sign out?',`<div class="gap"><p>Any active test will be paused and synced before signing out.</p><div class="actions">${btn('Cancel','close')}${btn('Sign out','confirm-signout','danger')}</div></div>`);break;
+ case 'confirm-signout':
+  pauseOthers();persist();
+  if(!await flush()){
+   openModal('Unsynced changes',`<div class="gap"><p>Some changes have not synced yet. Sign out anyway and retry syncing on this device later?</p><div class="actions">${btn('Stay signed in','close')}${btn('Sign out anyway','force-signout','danger')}</div></div>`);
+   break;
+  }
+  try{sessionStorage.removeItem(pendingKey);}catch{}
+  await cloud.signOut();break;
+ case 'force-signout':
+  try{sessionStorage.removeItem(pendingKey);}catch{}
+  await cloud.signOut();break;
  case 'retry-images':render();break;
  case 'toggle-bank':
   bankExpanded=!bankExpanded;
@@ -638,10 +672,48 @@ document.addEventListener('click',async e=>{
   ui.subject=['',...portal.subjects,...other][Number(args[0])];
   setPref('subject',ui.subject);changeCatalogue(ui.tab);break;
  }
- case 'tab':changeCatalogue(args[0]);break;
- case 'clear-year':ui.year='';changeCatalogue(ui.tab);break;
+ case 'tab':ui.tab=args[0];render();break;
+ case 'clear-year':ui.year='';render();break;
  case 'clear-search':{
-  const input=document.querySelector('#find-test');input.value='';filterTests(input);input.focus();break;
+  ui.search='';
+  const input=document.querySelector('#find-test');
+  if(input){input.value='';input.focus();}
+  refreshCatalog();break;
+ }
+ case 'open-paper':{
+  const paperList=(ui.tab||'all')==='all'?(model?.fullPapers||model?.papers):model?.papers;
+  const paper=paperList?.[Number(args[0])];if(!paper)break;
+  const estMin=Math.min(360,Math.max(1,paper.questions.length));
+  configure(paper.questions,paper.title,ui.mode||'exam',{minutes:estMin,positive:ui.gain,negative:ui.loss});
+  break;
+ }
+ case 'open-chapter':{
+  const group=model?.chapterGroups?.[Number(args[0])];
+  const chap=group?.chapters?.[Number(args[1])];if(!chap)break;
+  const estMin=Math.min(360,Math.max(1,chap.questions.length));
+  configure(chap.questions,chap.subject+' · '+chap.chapter,ui.mode||'practice',{minutes:estMin,positive:ui.gain,negative:ui.loss});
+  break;
+ }
+ case 'toggle-subject':{
+  const name=decodeURIComponent(args[0]||'');
+  if(!ui.accordionTouched){
+   ui.expandedSubjects=new Set();
+   const first=model?.chapterGroups?.[0]?.subject;
+   if(first)ui.expandedSubjects.add(first);
+   ui.accordionTouched=true;
+  }
+  if(ui.expandedSubjects.has(name))ui.expandedSubjects.delete(name);
+  else ui.expandedSubjects.add(name);
+  refreshCatalog();break;
+ }
+ case 'toggle-all-papers':ui.showAllPapers=!ui.showAllPapers;refreshCatalog();break;
+ case 'configure-mixed':{
+  if(!model?.pool?.length){toast('No questions in this selection.');break;}
+  const count=Math.min(model.pool.length,ui.count||25);
+  const qs=portal.mix(model.pool,count);
+  const title=(ui.subject||'All subjects')+' · Mixed ('+qs.length+' Qs)';
+  configure(qs,title,ui.mode||'exam',{minutes:Math.min(360,Math.max(1,qs.length)),positive:ui.gain,negative:ui.loss});
+  break;
  }
  case 'choose':selectTest(Number(args[0]));break;
  case 'mode':ui.mode=args[0];refreshSetup();break;
@@ -671,7 +743,7 @@ document.addEventListener('click',async e=>{
   managedSelection.clear();persist();closeModal();render();toast('Questions deleted.');break;
  case 'export-questions':download('testbank-questions.json',JSON.stringify(questions(),null,2),'application/json');break;
  case 'add':addModal();break;
- case 'build-full':fullBuilder();break;
+ case 'build-full':break;
  case 'group':{
   const g=groupQuestions(questions(),args[0])[Number(args[1])];if(g)configure(g.questions,g.parts.filter(Boolean).join(' · '),args[2]);break;}
  case 'notebook-tab':notebookTab=args[0];render();break;
@@ -681,7 +753,9 @@ document.addEventListener('click',async e=>{
  }
  case 'bookmark':{
   const q=questions().find(x=>x.id===args[0]);if(!q){toast('This question is no longer in the bank.');break;}
-  q.bookmarked=!q.bookmarked;q.updated_at=stamp();persist();render();toast(q.bookmarked?'Bookmarked.':'Bookmark removed.');break;
+  q.bookmarked=!q.bookmarked;q.updated_at=stamp();persist();
+  if(previewBmId===q.id&&!q.bookmarked)closeModal();
+  render();toast(q.bookmarked?'Bookmarked.':'Bookmark removed.');break;
  }
  case 'retry':{
   const a=current();if(!a)break;
@@ -718,12 +792,10 @@ document.addEventListener('click',async e=>{
  case 'delete-a':deleteItem('a',args[0]);break;
  case 'confirm-delete':{
   const item=(args[0]==='q'?state.questions:state.attempts).find(x=>x.id===args[1]);if(item){item.deleted=true;if(args[0]==='a')touchAttempt(item);else item.updated_at=stamp();persist();}closeModal();render();toast('Deleted.');break;}
- case 'sync':
-  if(!syncBusy&&await flush()){await refreshHistory();toast('History synced.');}break;
+ case 'sync':break;
  case 'signout':
-  pauseOthers();persist();
-  if(!await flush()&&!confirm('Some changes have not synced. Sign out and retry syncing on this device later?'))break;
-  sessionStorage.removeItem(pendingKey);await cloud.signOut();break;
+  profileOpen=false;
+  openModal('Sign out?',`<div class="gap"><p>Any active test will be paused before signing out.</p><div class="actions">${btn('Cancel','close')}${btn('Sign out','confirm-signout','danger')}</div></div>`);break;
  case 'install':if(installPrompt){await installPrompt.prompt();installPrompt=null;}else toast('Use your browser’s Install or Add to Home Screen menu.');break;
  }
  }catch(err){toast(err.message||'Something went wrong.');}
@@ -739,11 +811,15 @@ document.addEventListener('change',async e=>{
  if(t.dataset?.managePick){if(t.checked)managedSelection.add(t.dataset.managePick);else managedSelection.delete(t.dataset.managePick);managementToolbar();return;}
  if(t.id==='target-exam'){
   selectExam(t.value);closeModal();
-  if(['assessment','review','solutions'].includes(route))go('tests');else render();
+  if(['assessment','review','solutions'].includes(route))go('home');else render();
   return;
  }
- if(t.id==='pyq-year'){ui.year=t.value;changeCatalogue(ui.tab);return;}
- if(t.id==='mixed-count'){ui.count=Number(t.value);ui.minutes=Math.min(360,ui.count);model.size=ui.count;refreshSetup();return;}
+ if(t.id==='bm-exam'){bmFilters.exam=t.value;bmFilters.subject='';bmFilters.chapter='';render();return;}
+ if(t.id==='bm-subject'){bmFilters.subject=t.value;bmFilters.chapter='';render();return;}
+ if(t.id==='bm-chapter'){bmFilters.chapter=t.value;render();return;}
+ if(t.id==='bm-source'){bmFilters.source=t.value;render();return;}
+ if(t.id==='pyq-year'){ui.year=t.value;render();return;}
+ if(t.id==='mixed-count'){ui.count=Number(t.value);ui.minutes=Math.min(360,ui.count);if(model)model.size=ui.count;return;}
  if(t.id==='minute'){setMinutes(t.value);return;}
  if(t.id==='gain'||t.id==='loss'){
   ui[t.id]=Number(t.value);
@@ -793,7 +869,7 @@ const form=e.target;if(!['test-form','add-form','prefs-form','full-form','manage
   if(result.error)throw Error(result.error);
   configure(result.questions,'Full test · '+fd.get('exam')+(year?' · '+year:''),'exam',{minutes:60});return;
  }
- if(form.id==='prefs-form'){setPref('goal',Number(fd.get('goal')));setPref('lang',fd.get('lang'));setPref('theme',fd.get('theme')||'dark');applyTheme();toast('Preferences saved.');return;}
+ if(form.id==='prefs-form'){setPref('goal',Number(fd.get('goal')));setPref('lang',fd.get('lang'));setPref('theme',fd.get('theme')||'dark');if(fd.has('targetExam')){const next=String(fd.get('targetExam')||'');if(next!==targetExam())selectExam(next);}applyTheme();render();toast('Preferences saved.');return;}
  if(form.id==='test-form'){
   let qs=[...modal.questions];
   if(fd.has('shuffle'))for(let i=qs.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[qs[i],qs[j]]=[qs[j],qs[i]];}
@@ -813,7 +889,7 @@ document.addEventListener('fullscreenchange',()=>{
  if(route==='assessment'||route==='solutions')render();
 });
 document.addEventListener('keydown',e=>{
- if(e.key==='Escape'){if(modal){if(!modal.locked)closeModal();}else hideSheet();return;}
+ if(e.key==='Escape'){if(modal){if(!modal.locked)closeModal();}else if(profileOpen){profileOpen=false;render();}else hideSheet();return;}
  const sheet=document.querySelector('.sheet');
  const panel=modal?overlay:sheet;
  if(panel&&e.key==='Tab'){
@@ -855,9 +931,11 @@ function expireAndRender(){
  beginTiming();return false;
 }
 function navigate(){
+ profileOpen=false;
  closeModal();listPage=0;expire();
  if(location.hash==='#chapters')resetSelection('chapters');
- if(location.hash.startsWith('#pyqs'))resetSelection();
+ if(location.hash==='#sectional')resetSelection('papers');
+ if(location.hash==='#full'||location.hash==='#shifts'||location.hash.startsWith('#pyqs'))resetSelection('all');
  render();window.scrollTo(0,0);if(route==='history')refreshHistory().catch(()=>toast('Unable to refresh history.'));
 }
 window.addEventListener('online',()=>refreshHistory().catch(()=>toast('Unable to refresh history.')));
