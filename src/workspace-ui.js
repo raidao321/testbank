@@ -190,43 +190,71 @@ export function myTestsView({exam,done=[],live=[],statusFilter='all',sourceFilte
   const stateLabel=active?(a.paused?'Paused':a.deadline?'Timer running':'In progress'):'Completed';
   const s=!active?scoreAttempt(a):null;
   const max=marksOf(total,a.positive);
+  const answeredCount=s?s.correct+s.wrong:answered;
+  const accuracy=s&&answeredCount?Math.round(100*s.correct/answeredCount):null;
+  const rightPct=s&&total?Math.round(1000*s.correct/total)/10:0;
+  const wrongPct=s&&total?Math.round(1000*s.wrong/total)/10:0;
+  const blankPct=s&&total?Math.max(0,Math.round(1000*(total-s.correct-s.wrong)/total)/10):0;
+  const progPct=total?Math.round(100*answered/total):0;
 
-  return `<article class="attempt-row">
-   <div class="attempt-main">
-    <div class="attempt-title-line">
-     <h3>${esc(a.title)}</h3>
-     <span class="attempt-state ${active?'is-active':'is-done'}">${stateLabel}</span>
-     ${expired?`<span class="time-expired-label" role="note">${ic('clock',13)} Time Expired</span>`:''}
+  return `<article class="card attempt-card ${active?'is-active':'is-done'}">
+   <div class="attempt-card-head">
+    <div class="attempt-heading">
+     <div class="attempt-title-line">
+      <h3>${esc(a.title)}</h3>
+      <span class="attempt-state ${active?'is-active':'is-done'}">${stateLabel}</span>
+      ${expired?`<span class="time-expired-label" role="note">${ic('clock',13)} Time Expired</span>`:''}
+     </div>
+     <div class="attempt-meta tabular">
+      <span>${esc(kind.label)}</span>
+      <span aria-hidden="true">·</span>
+      <span>${esc(examSet.length?examSet.join(', '):subjectLabel)}</span>
+      <span aria-hidden="true">·</span>
+      <span>${esc(subjectLabel)}</span>
+      <span aria-hidden="true">·</span>
+      <span>${esc(fmtDateTime(a.completed||a.started))}</span>
+      <span aria-hidden="true">·</span>
+      <span>${modeLabel}</span>
+     </div>
     </div>
-    <div class="attempt-meta tabular">
-     <span>${esc(kind.label)}</span>
-     <span aria-hidden="true">·</span>
-     <span>${esc(examSet.length?examSet.join(', '):subjectLabel)}</span>
-     <span aria-hidden="true">·</span>
-     <span>${esc(subjectLabel)}</span>
-     <span aria-hidden="true">·</span>
-     <span>${esc(fmtDateTime(a.completed||a.started))}</span>
-     <span aria-hidden="true">·</span>
-     <span>${modeLabel}</span>
-    </div>
-    <div class="attempt-detail tabular">
-     <span>${answered} of ${total} answered</span>
-     <span aria-hidden="true">·</span>
-     <span>${fmtDuration(elapsedOf(a))} elapsed</span>
-     ${!active?`<span aria-hidden="true">·</span><span>${s.correct} right · ${s.wrong} wrong · ${s.blank} skipped</span>`:''}
-    </div>
-    ${active?`<div class="history-progress" role="progressbar" aria-label="Questions answered" aria-valuenow="${answered}" aria-valuemin="0" aria-valuemax="${total}"><span style="width:${total?100*answered/total:0}%"></span></div>`:''}
+    ${!active?
+     `<div class="attempt-score-box tabular">
+      <strong>${s.score}<span class="score-max">/${max}</span></strong>
+      <small>${accuracy==null?'No answers':accuracy+'% accuracy'}</small>
+     </div>`:
+     `<div class="attempt-score-box is-progress tabular">
+      <strong>${answered}<span class="score-max">/${total}</span></strong>
+      <small>answered</small>
+     </div>`}
    </div>
-   <div class="attempt-actions">
-    ${!active?`<div class="attempt-score tabular"><strong>${s.score}/${max}</strong><small>marks</small></div>`:''}
-    <div class="attempt-btns">
+   <div class="attempt-outcome">
+    ${!active?
+     `<div class="outcome-bar" role="img" aria-label="${s.correct} right, ${s.wrong} wrong, ${s.blank} skipped out of ${total} questions">
+      ${rightPct?`<span class="seg-right" style="width:${rightPct}%"></span>`:''}
+      ${wrongPct?`<span class="seg-wrong" style="width:${wrongPct}%"></span>`:''}
+      ${blankPct?`<span class="seg-blank" style="width:${blankPct}%"></span>`:''}
+     </div>
+     <div class="outcome-legend tabular">
+      <span class="leg-right"><i aria-hidden="true"></i><strong>${s.correct}</strong> right</span>
+      <span class="leg-wrong"><i aria-hidden="true"></i><strong>${s.wrong}</strong> wrong</span>
+      <span class="leg-blank"><i aria-hidden="true"></i><strong>${s.blank}</strong> skipped</span>
+      <span class="leg-time">${fmtDuration(elapsedOf(a))} elapsed</span>
+     </div>`:
+     `<div class="attempt-progress-bar" role="progressbar" aria-label="Questions answered" aria-valuenow="${answered}" aria-valuemin="0" aria-valuemax="${total}"><span style="width:${progPct}%"></span></div>
+     <div class="outcome-legend tabular">
+      <span>${answered} of ${total} answered</span>
+      <span class="leg-time">${fmtDuration(elapsedOf(a))} elapsed</span>
+     </div>`}
+   </div>
+   <div class="attempt-card-foot">
+    <div class="attempt-primary-actions">
      ${active?
       `<button type="button" class="primary" data-action="resume:${esc(a.id)}">Resume ${ic('arrow',15)}</button>`:
-      `<button type="button" class="plain" data-action="review:${esc(a.id)}">View Result</button>
-       <button type="button" class="plain" data-action="solutions:${esc(a.id)}">Review Answers</button>
-       <button type="button" class="flat" data-action="reattempt:${esc(a.id)}">Reattempt</button>`}
-     <button type="button" class="icon-btn delete" data-action="delete-a:${esc(a.id)}" aria-label="Delete attempt" title="Delete attempt">${ic('trash',17)}</button>
+      `<button type="button" class="primary" data-action="review:${esc(a.id)}">View Result ${ic('arrow',15)}</button>
+       <button type="button" class="attempt-subtle-btn" data-action="solutions:${esc(a.id)}">Review Answers</button>
+       <button type="button" class="attempt-subtle-btn" data-action="reattempt:${esc(a.id)}">Reattempt</button>`}
     </div>
+    <button type="button" class="icon-btn delete attempt-delete" data-action="delete-a:${esc(a.id)}" aria-label="Delete attempt" title="Delete attempt">${ic('trash',17)}</button>
    </div>
   </article>`;
  };
@@ -237,7 +265,6 @@ export function myTestsView({exam,done=[],live=[],statusFilter='all',sourceFilte
     <h1>My Tests</h1>
     <p>${esc(exam||'All exams')} · ${all.length} saved attempt${all.length===1?'':'s'} across full-length, sectional, and chapter tests.</p>
    </div>
-   <button type="button" class="plain" data-action="go:home">${ic('home',16)} Browse tests</button>
   </div>
   <div class="attempt-controls">
    <div class="seg attempt-seg" role="tablist" aria-label="Attempt status">
@@ -247,7 +274,7 @@ export function myTestsView({exam,done=[],live=[],statusFilter='all',sourceFilte
     ${sourceTabs.map(([key,label])=>`<button type="button" class="chip-btn ${sourceFilter===key?'on':''}" aria-pressed="${sourceFilter===key}" data-action="tests-source:${key}">${label}</button>`).join('')}
    </div>
   </div>
-  ${shown.length?`<div class="card list-plain">${shown.map(row).join('')}</div>`:
+  ${shown.length?`<div class="attempt-list">${shown.map(row).join('')}</div>`:
   `<div class="empty-inline">
    <h3>${all.length?'No matching attempts':'No test attempts yet'}</h3>
    <p>${all.length?'Adjust your status or test type filter to view other saved attempts.':'Start a paper, sectional set, or chapter drill from Home to track your attempts here.'}</p>
