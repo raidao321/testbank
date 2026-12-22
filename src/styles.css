@@ -866,5 +866,186 @@ table{border-collapse:collapse;width:100%;font-size:13px;text-align:left}th,td{p
  .modal:has(.bm-preview){width:100%;max-width:100%;max-height:88vh;border-radius:18px 18px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom))}
 }
 
+/* ==========================================================================
+   16:9 Widescreen Desktop Optimization & Refinement
+   Targets 1280×720, 1366×768, 1440×810, 1536×864, 1600×900, 1920×1080+
+   ========================================================================== */
+@media(min-width:1025px){
+ :root{--ws-max:1480px;--runner-h:54px;--ws-header-h:56px}
 
+ /* Balanced widescreen containers — remove narrow 1120px side voids */
+ .wrap{width:min(1440px,95%)}
+ .ws-shell{grid-template-columns:228px minmax(0,1fr)}
+ .ws-sidebar{padding:14px 12px;gap:14px}
+ .side-brand{padding:4px 8px;min-height:40px}
+ .side-link{min-height:40px;padding:8px 12px;font-size:13.5px}
+ .ws-header{height:var(--ws-header-h);padding:0 clamp(20px,2.4vw,36px)}
+ .ws-main{padding:0 0 28px}
+ .ws-main>main,.ws-main>main.wrap,.ws-page{max-width:min(var(--ws-max),100%);padding:18px clamp(20px,2.4vw,36px) 32px;gap:18px}
+ .ws-narrow{max-width:960px}
+
+ /* Tighter headline balance & ambient 16:9 login framing */
+ h1,.page-heading h1,.tests .hero h1{text-wrap:balance}
+ .gate{background:radial-gradient(ellipse 68% 58% at 50% 0%,#dcf5ec,transparent 72%)}
+ .private-login{width:min(100%,424px);padding:34px 36px}
+
+ /* Home / Tests Catalog — horizontally composed emerald hero */
+ .tests{padding-top:18px;padding-bottom:36px;gap:18px}
+ .tests .hero{min-height:132px;padding:18px 28px;border-radius:16px}
+ .tests .hero .hero-art{right:20px;height:94%;max-width:30%;opacity:.96}
+ .tests .hero .hero-main{max-width:68%}
+ .tests .hero h1{font-size:clamp(26px,2.2vw,32px);margin:2px 0 8px}
+ .hero-stats{margin-bottom:8px}
+ .hero-stat strong{font-size:17px}
+ .tests .hero .coverage{max-width:340px}
+ .resume-banner{padding:12px 18px;border-radius:14px}
+
+ /* Single-row toolbar aligned tightly on widescreen */
+ .tests .catalog-tools{gap:12px}
+ .toolbar-row{flex-wrap:nowrap;gap:16px}
+ .toolbar-filters{flex:1 1 auto;gap:10px}
+ .tests .catalog-search{flex:0 1 320px}
+ .tests .subjects{padding-bottom:12px}
+ .catalog-stack{gap:22px}
+ .catalog-section{gap:12px}
+ .section-bar h2{font-size:18.5px}
+
+ /* Denser horizontal card rhythm for 16:9 screens */
+ .paper-card{padding:16px 18px;min-height:112px;border-radius:13px;gap:7px}
+ .paper-card h3{font-size:15.5px;line-height:1.32}
+ .card-foot{padding-top:9px;margin-top:4px}
+ .accordion-trigger{padding:13px 18px;min-height:56px}
+ .accordion-body{padding:12px 16px 14px}
+ .chapter-card{padding:11px 14px;min-height:56px}
+ .mixed-band{padding:22px 26px;flex-wrap:nowrap}
+ .mixed-copy{max-width:640px}
+ .snapshot-strip{margin-top:4px;padding:18px 0 4px;gap:12px}
+ .snap-cell{padding:4px 12px}
+ .snap-cell strong{font-size:clamp(24px,2vw,30px)}
+
+ /* My Tests — single-row filter bar & wide scannable rows */
+ .attempt-controls{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+ .attempt-row{padding:15px 20px;gap:20px}
+ .attempt-btns{flex-wrap:nowrap}
+
+ /* Bookmarks — balanced measure on wide desktop */
+ .bm-filter-bar{padding:14px 18px;gap:12px}
+ .bm-row{padding:14px 20px;gap:24px;align-items:center}
+ .bm-prompt-btn{max-width:78ch}
+
+ /* Leaderboard — crisp wide desktop table */
+ .lb-table th,.lb-table td{padding:11px 20px}
+ .lb-table th:nth-child(n+3),.lb-table td:nth-child(n+3){text-align:right}
+ .lb-table th:first-child,.lb-table td:first-child{width:84px}
+
+ /* Modals sized comfortably for 16:9 screens */
+ .modal:has(#import-data,#add-form,#manage-label-form){width:min(820px,92vw)}
+ .modal:has(.bm-preview){width:min(680px,90vw)}
+ .modal:has(#test-form){width:min(520px,92vw)}
+
+ /* Active Exam & Answer Review Runner — full 16:9 desktop utilization */
+ header .examnav{width:min(1480px,95%);min-height:var(--runner-h)}
+ .runner-progress .track{width:clamp(140px,14vw,240px)}
+ .exam{width:min(1480px,95%);padding:14px 0 24px}
+ .exam-title{margin-bottom:12px}
+ .exam .layout{grid-template-columns:minmax(0,1fr) 332px;gap:20px;align-items:start}
+ .question{padding:20px 26px;min-height:calc(100dvh - var(--runner-h) - 88px);border-radius:15px}
+ .prompt{margin:12px 0 16px;font-size:16.5px;line-height:1.58;max-width:86ch}
+ .opts{gap:10px}
+ .choice{min-height:48px;padding:9px 15px;font-size:15.5px;gap:12px;border-radius:10px}
+ .choice span:first-child{width:28px;height:28px;font-size:13.5px}
+ .review{margin-top:14px;padding:12px 14px;line-height:1.55}
+ .question .foot{padding-top:10px}
+ .nav-buttons{margin-top:8px;padding-top:12px}
+ .palette{padding:16px 18px;gap:12px;border-radius:15px}
+ .nums{gap:7px;max-height:min(56vh,calc(100dvh - 340px))}
+ .nums button{min-height:36px;font-size:13.5px}
+
+ /* Results Dashboard — 2-column horizontal balance instead of narrow column */
+ .results{width:min(1380px,95%);max-width:1380px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);align-items:start;gap:18px;padding-top:18px;padding-bottom:36px}
+ .results>.between,.results>.hero,.results>details{grid-column:1 / -1}
+ .results>.hero{padding:18px 26px;border-radius:16px}
+ .results>.hero h1{font-size:clamp(26px,2.4vw,34px);margin:4px 0 6px}
+ .results>.card,.results>.breakdown{height:100%}
+ .results .details-body .stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+
+ /* History & Auxiliary (Mistake Notebook, Study Progress) */
+ .history-page{width:min(1360px,95%);max-width:1360px}
+ .auxiliary{max-width:min(1440px,100%)}
+ .auxiliary:has(.settings-panel){max-width:860px}
+ .study-columns{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
+ .trend{height:164px;padding:14px 12px}
+}
+
+/* Standard 16:9 Laptop & Desktop (1200px–1679px): 3-col grids, horizontal hero */
+@media(min-width:1200px){
+ .paper-grid,.chapter-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+ .tests .hero .hero-main{
+  max-width:71%;
+  display:grid;
+  grid-template-columns:auto minmax(220px,310px);
+  align-items:end;
+  column-gap:clamp(24px,3.5vw,52px);
+  row-gap:3px;
+ }
+ .tests .hero .eyebrow{grid-column:1 / -1}
+ .tests .hero h1{grid-column:1;margin:2px 0 6px}
+ .tests .hero .hero-stats{grid-column:1;margin-bottom:0;flex-wrap:nowrap}
+ .tests .hero .coverage{grid-column:2;align-self:end;padding-bottom:3px;max-width:310px}
+ .tests .hero .hero-art{max-width:27%;height:96%;right:22px}
+
+ /* 6-column question palette exposes 30–48 numbers without scrolling */
+ .exam .nums{grid-template-columns:repeat(6,minmax(0,1fr))}
+
+ /* Preferences & Profile 2-column desktop balance */
+ .ws-page.ws-narrow:has(#prefs-form){max-width:1080px;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);align-items:start;gap:18px 20px}
+ .ws-page.ws-narrow:has(#prefs-form)>.page-heading{grid-column:1 / -1}
+ .ws-page.ws-narrow:has(#prefs-form)>section:nth-child(2){grid-column:1;grid-row:2}
+ .ws-page.ws-narrow:has(#prefs-form)>section:nth-child(3){grid-column:2;grid-row:2 / span 2}
+ .ws-page.ws-narrow:has(#prefs-form)>section:nth-child(4){grid-column:1;grid-row:3}
+ .ws-page.ws-narrow:has(.profile-card){max-width:1040px;grid-template-columns:minmax(280px,340px) minmax(0,1fr);align-items:start;gap:18px 20px}
+ .ws-page.ws-narrow:has(.profile-card)>.page-heading{grid-column:1 / -1}
+}
+
+/* Large 16:9 Monitors (1600×900, 1920×1080, 2560×1440) */
+@media(min-width:1600px){
+ :root{--ws-max:1600px}
+ .ws-shell{grid-template-columns:244px minmax(0,1fr)}
+ .wrap,.exam,header .examnav{width:min(1560px,95%)}
+ .exam .layout{grid-template-columns:minmax(0,1fr) 360px;gap:24px}
+ .tests .hero{padding:20px 34px;min-height:142px}
+ .tests .hero .hero-main{max-width:68%;grid-template-columns:auto minmax(260px,360px)}
+ .tests .hero .coverage{max-width:360px}
+ .tests .hero .hero-art{max-width:30%;right:28px}
+}
+@media(min-width:1680px){
+ .paper-grid,.chapter-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+ .paper-card{padding:17px 20px;min-height:118px}
+}
+
+/* Short-height 16:9 laptops (1280×720, 1366×768, 1440×810) — maximize fold */
+@media(min-width:1025px) and (max-height:820px){
+ :root{--runner-h:50px;--ws-header-h:52px}
+ .ws-main>main,.ws-main>main.wrap,.ws-page{padding-top:14px;padding-bottom:24px;gap:14px}
+ .tests{padding-top:14px;padding-bottom:28px;gap:14px}
+ .tests .hero{min-height:112px;padding:13px 24px}
+ .tests .hero h1{font-size:26px;margin:1px 0 4px}
+ .hero-stat strong{font-size:15.5px}
+ .hero-stat span{font-size:11px}
+ .tests .catalog-tools{gap:10px}
+ .catalog-stack{gap:18px}
+ .paper-card{padding:13px 16px;min-height:98px;gap:5px}
+ .paper-card h3{font-size:15px}
+ .card-foot{padding-top:8px;margin-top:2px}
+ .exam{padding:10px 0 16px}
+ .exam-title{margin-bottom:9px}
+ .question{padding:16px 22px;min-height:calc(100dvh - var(--runner-h) - 70px)}
+ .prompt{font-size:15.5px;line-height:1.5;margin:8px 0 12px}
+ .opts{gap:8px}
+ .choice{min-height:44px;padding:7px 13px;font-size:14.5px}
+ .review{margin-top:10px;padding:10px 12px;font-size:13.5px}
+ .nav-buttons{margin-top:6px;padding-top:9px}
+ .palette{padding:13px 15px;gap:10px}
+ .nums{max-height:min(52vh,calc(100dvh - 300px))}
+}
 
